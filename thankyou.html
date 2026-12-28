@@ -29,6 +29,19 @@
   var src = p.get('src');
   if (!Object.prototype.hasOwnProperty.call(VALUES, src)) return;   // direct visit: no conversion
 
+  // Pixel buyers are forwarded to the Neeto booking calendar once the conversion is sent.
+  // The timer is a fallback for blocked or slow Google tags.
+  var forward = function(){};
+  if (src === 'pixel') {
+    var gone = false;
+    forward = function(){
+      if (gone) return;
+      gone = true;
+      location.replace('https://adcomp.neetocal.com/goadcomp');
+    };
+    setTimeout(forward, 2500);
+  }
+
   // speed passes pid; Razorpay pages may append razorpay_payment_id for pixel
   var pid = p.get('pid') || p.get('razorpay_payment_id') || '';
   if ((src === 'speed' || src === 'wordpress') && !pid) return;   // payment id (speed) or lead id (wordpress)
@@ -36,13 +49,15 @@
 
   // Fire once per payment even if the page is reloaded or reopened
   var key = 'gads_conv_' + (pid || src);
-  try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch(e) {}
+  try { if (localStorage.getItem(key)) { forward(); return; } localStorage.setItem(key, '1'); } catch(e) {}
 
   gtag('event', 'conversion', {
     send_to: SEND_TO,
     value: VALUES[src],
     currency: 'INR',
-    transaction_id: txn
+    transaction_id: txn,
+    event_callback: forward,
+    event_timeout: 2000
   });
 })();
 </script>
@@ -68,6 +83,14 @@
   <h1 id="ty-h">Payment received. Now pick a time for your call.</h1>
   <script>if(new URLSearchParams(location.search).get('src')==='wordpress')document.getElementById('ty-h').textContent='Details received. Now pick a time for your call.';</script>
   <p class="lead">Choose a slot below. You'll get a confirmation by email as soon as you book.</p>
+
+  <script>
+    if (new URLSearchParams(location.search).get('src') === 'pixel') {
+      document.getElementById('ty-h').textContent = 'Payment received. Opening the calendar…';
+      document.querySelector('p.lead').innerHTML = 'If nothing happens, <a href="https://adcomp.neetocal.com/goadcomp">pick your time here</a>.';
+      document.write('<style>.cal,.alt{display:none}</style>');
+    }
+  </script>
 
   <div class="cal">
     <div class="tidycal-embed" data-path="mandeep2/adcomp-discovery-call"></div>
